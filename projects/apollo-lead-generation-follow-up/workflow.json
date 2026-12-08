@@ -1,0 +1,539 @@
+{
+  "name": "Apollo Lead Sourcing + Email-First + WhatsApp Follow-up",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "3614e26e-7be0-48da-8a4b-95fa5ba64b9f",
+      "name": "Daily Lead Sourcing",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apollo.io/v1/mixed_people/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"person_titles\": [\"Founder\", \"CEO\", \"Owner\", \"Marketing Manager\"],\n  \"person_locations\": [\"United States\"],\n  \"page\": 1,\n  \"per_page\": 25\n}",
+        "options": {}
+      },
+      "id": "ac7c1967-971a-49e6-ba0c-bff6dfbfc558",
+      "name": "Apollo - Search People",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const people = $input.first().json.people || [];\nreturn people.map(p => ({\n  json: {\n    name: p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim(),\n    email: p.email || '',\n    phone: (p.phone_numbers && p.phone_numbers[0] && p.phone_numbers[0].raw_number) || p.sanitized_phone || '',\n    company: p.organization ? p.organization.name : '',\n    title: p.title || '',\n    linkedin_url: p.linkedin_url || '',\n    source: 'apollo',\n    status: 'New',\n    date_added: new Date().toISOString(),\n    date_contacted: ''\n  }\n}));"
+      },
+      "id": "75a2b55b-74dc-4956-83b2-55ac92c5a38d",
+      "name": "Normalize Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "options": {}
+      },
+      "id": "6bbe0c36-2fca-4776-8fac-12c41a767418",
+      "name": "Remove Already-Seen Leads",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        704,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{$json.email}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a108f744-0273-4f0c-b8c9-7d648b87c4ce",
+      "name": "Has Email?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        928,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData"
+        },
+        "options": {}
+      },
+      "id": "3431bbcf-bbfe-4334-bc23-992132bc6c20",
+      "name": "Append New Leads to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1152,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 10,
+        "options": {}
+      },
+      "id": "4f62f473-5444-46f6-afd3-a0e007f1559e",
+      "name": "Batch for Email Send",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1360,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "355af010-ddef-41da-b73f-55bfc721291f",
+      "name": "Wait Between Emails",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1584,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "you@yourdomain.com",
+        "toEmail": "={{$json.email}}",
+        "subject": "Quick question, {{$json.name}}",
+        "options": {}
+      },
+      "id": "3f10994a-960f-4cac-8c0e-a462530cc8da",
+      "name": "Send Cold Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1808,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "email"
+          ],
+          "value": {
+            "email": "={{$json.email}}",
+            "status": "EmailSent",
+            "date_contacted": "={{$now.toISO()}}"
+          }
+        },
+        "options": {}
+      },
+      "id": "d1bba8b5-1240-4829-84fb-ec095303dacd",
+      "name": "Mark as EmailSent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2032,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "c365bb47-80d3-4c15-815d-f85266674b31",
+      "name": "Daily WhatsApp Follow-up Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        128,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a8e435e1-fbff-48d9-9c8d-96e36b7fb684",
+      "name": "Read All Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        400,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst now = new Date();\nconst result = [];\nfor (const item of items) {\n  const j = item.json;\n  if (j.status !== 'EmailSent') continue;\n  if (!j.phone) continue;\n  if (!j.date_contacted) continue;\n  const contacted = new Date(j.date_contacted);\n  const diffDays = (now - contacted) / (1000 * 60 * 60 * 24);\n  if (diffDays >= 3) {\n    result.push({ json: j });\n  }\n}\nreturn result;"
+      },
+      "id": "eb2b573a-86cc-4c39-b922-8f0d718ac1e1",
+      "name": "Ready for WhatsApp Follow-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 10,
+        "options": {}
+      },
+      "id": "ff9fec52-40da-460e-bc4d-0ad8264dc626",
+      "name": "Batch for WhatsApp Send",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        832,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "ea4bf8eb-1b37-41f4-837c-5147e9d8d49a",
+      "name": "Wait Between WhatsApp Sends",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1056,
+        976
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "YOUR_WHATSAPP_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "YOUR_RECIPIENT_PHONE_NUMBER",
+        "additionalFields": {}
+      },
+      "id": "ae69ca46-1a1f-47b4-ad3b-9bd2104bdfb6",
+      "name": "Send WhatsApp Follow-up",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        976
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "email"
+          ],
+          "value": {
+            "email": "={{$json.email}}",
+            "status": "WhatsAppSent"
+          }
+        },
+        "options": {}
+      },
+      "id": "761f1bd7-855a-4963-ba90-6d025deb5cd9",
+      "name": "Mark as WhatsAppSent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1488,
+        976
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Lead Sourcing": {
+      "main": [
+        [
+          {
+            "node": "Apollo - Search People",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apollo - Search People": {
+      "main": [
+        [
+          {
+            "node": "Normalize Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Leads": {
+      "main": [
+        [
+          {
+            "node": "Remove Already-Seen Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Already-Seen Leads": {
+      "main": [
+        [
+          {
+            "node": "Has Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email?": {
+      "main": [
+        [
+          {
+            "node": "Append New Leads to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append New Leads to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Batch for Email Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch for Email Send": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait Between Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Between Emails": {
+      "main": [
+        [
+          {
+            "node": "Send Cold Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Cold Email": {
+      "main": [
+        [
+          {
+            "node": "Mark as EmailSent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as EmailSent": {
+      "main": [
+        [
+          {
+            "node": "Batch for Email Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily WhatsApp Follow-up Check": {
+      "main": [
+        [
+          {
+            "node": "Read All Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Leads": {
+      "main": [
+        [
+          {
+            "node": "Ready for WhatsApp Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready for WhatsApp Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Batch for WhatsApp Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch for WhatsApp Send": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait Between WhatsApp Sends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Between WhatsApp Sends": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Mark as WhatsAppSent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as WhatsAppSent": {
+      "main": [
+        [
+          {
+            "node": "Batch for WhatsApp Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "meta": {},
+  "tags": []
+}
