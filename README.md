@@ -67,3 +67,14 @@ These are straightforward to add on top of this structure when you're ready:
 - Habits tracker
 - Daily/weekly review screens
 - Real backend sync (Supabase pairs nicely with this setup)
+
+
+## Automation portfolio projects
+
+The following n8n workflow projects are included as sanitized portfolio examples. Their workflows are inactive and require your own credentials and configuration before testing.
+
+- [WhatsApp AI Restaurant Assistant](projects/whatsapp-ai-restaurant-assistant/README.md)
+- [Telegram Barber Appointment Booking Bot](projects/telegram-barber-booking-bot/README.md)
+- [Apollo Lead Generation & Follow-up Automation](projects/apollo-lead-generation-follow-up/README.md)
+
+See [PORTFOLIO_PROJECTS.md](PORTFOLIO_PROJECTS.md) for a quick overview. These workflow exports are documentation/examples, not claims of currently running production deployments.
